@@ -8,8 +8,8 @@ We welcome contributions across WebGPU shaders, WebRTC mesh reliability, GGUF qu
 git clone https://github.com/ekselgabriel/pocket-gpu-swarm.git
 cd pocket-gpu-swarm
 npm install
-npm run typecheck
 npm run build
+npm run typecheck
 npm test
 ```
 

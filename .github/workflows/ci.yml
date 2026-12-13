@@ -28,19 +28,11 @@ jobs:
       - name: Install dependencies
         run: npm install
 
-      - name: Typecheck all workspaces
-        run: npm run typecheck
-
       - name: Build all packages and web app
         run: npm run build
 
-      - name: Compile test suites
-        run: |
-          npm run build:test --workspace=@pgsw/protocol
-          npm run build:test --workspace=@pgsw/scheduler
-          npm run build:test --workspace=@pgsw/webrtc-mesh
-          npm run build:test --workspace=@pgsw/webgpu-engine
-          npm run build:test --workspace=pocket-gpu-swarm-cli
+      - name: Typecheck all workspaces
+        run: npm run typecheck
 
       - name: Run full test suite (including 1-node vs 3-node numerical parity)
         run: npm test

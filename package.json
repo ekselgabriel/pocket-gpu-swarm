@@ -10,8 +10,9 @@
   ],
   "scripts": {
     "build": "npm run build --workspace=@pgsw/protocol && npm run build --workspace=@pgsw/scheduler && npm run build --workspace=@pgsw/webrtc-mesh && npm run build --workspace=@pgsw/webgpu-engine && npm run build --workspace=pocket-gpu-swarm-cli && npm run build --workspace=@pgsw/web",
+    "build:tests": "npm run build:test --workspace=@pgsw/protocol && npm run build:test --workspace=@pgsw/scheduler && npm run build:test --workspace=@pgsw/webrtc-mesh && npm run build:test --workspace=@pgsw/webgpu-engine && npm run build:test --workspace=pocket-gpu-swarm-cli",
     "typecheck": "npm run typecheck --workspace=@pgsw/protocol && npm run typecheck --workspace=@pgsw/scheduler && npm run typecheck --workspace=@pgsw/webrtc-mesh && npm run typecheck --workspace=@pgsw/webgpu-engine && npm run typecheck --workspace=pocket-gpu-swarm-cli && npm run typecheck --workspace=@pgsw/web",
-    "test": "node scripts/run-tests.mjs",
+    "test": "npm run build:tests && node scripts/run-tests.mjs",
     "dev": "npm run dev --workspace=@pgsw/web",
     "dev:signaling": "npm run dev --workspace=pocket-gpu-swarm-cli"
   },
