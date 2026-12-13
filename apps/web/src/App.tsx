@@ -13,6 +13,7 @@ import { useSwarmCluster } from "./hooks/useSwarmCluster";
 import { TopologyGraph } from "./components/master/TopologyGraph";
 import { ChatPanel } from "./components/master/ChatPanel";
 import { QRModal } from "./components/master/QRModal";
+import { LiveLanPanel } from "./components/master/LiveLanPanel";
 import { WorkerRackView } from "./components/worker/WorkerRackView";
 
 export function App() {
@@ -25,6 +26,7 @@ export function App() {
   const [viewMode, setViewMode] = useState<"master" | "worker">(
     initialWorkerMode ? "worker" : "master",
   );
+  const [clusterMode, setClusterMode] = useState<"simulation" | "live-lan">("simulation");
   const [qrOpen, setQrOpen] = useState(false);
   const [showSliders, setShowSliders] = useState(false);
   const [workerPreviewIdx, setWorkerPreviewIdx] = useState(1);
@@ -83,6 +85,31 @@ export function App() {
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
+            <div className="inline-flex rounded-md border border-[#24303f] bg-[#11161d] p-0.5 font-mono text-xs">
+              <button
+                type="button"
+                onClick={() => setClusterMode("simulation")}
+                className={`rounded px-2.5 py-1 transition ${
+                  clusterMode === "simulation"
+                    ? "bg-amber-500 font-bold text-[#080a0d]"
+                    : "text-[#8a99ad] hover:text-white"
+                }`}
+              >
+                4-Node Sim
+              </button>
+              <button
+                type="button"
+                onClick={() => setClusterMode("live-lan")}
+                className={`rounded px-2.5 py-1 transition ${
+                  clusterMode === "live-lan"
+                    ? "bg-emerald-500 font-bold text-[#080a0d]"
+                    : "text-[#8a99ad] hover:text-white"
+                }`}
+              >
+                Live LAN WebRTC
+              </button>
+            </div>
+
             <button
               type="button"
               onClick={() => setQrOpen(true)}
@@ -106,6 +133,9 @@ export function App() {
       </header>
 
       <main className="mx-auto max-w-7xl space-y-4 px-4 py-5 sm:px-6">
+        {clusterMode === "live-lan" && <LiveLanPanel />}
+        {clusterMode === "simulation" && (
+        <>
         {/* Aggregate Cluster KPI Strip */}
         <section className="grid grid-cols-2 gap-3 lg:grid-cols-4">
           <div className="rounded-lg border border-[#1e2630] bg-[#0c1015] p-3.5">
@@ -392,6 +422,8 @@ export function App() {
             />
           </div>
         </div>
+        </>
+        )}
       </main>
 
       <QRModal

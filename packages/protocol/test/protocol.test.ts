@@ -95,11 +95,21 @@ test("Binary Tensor Frame chunks and reassembles >1 MB payload across 16KB frame
   }
 });
 
-test("parseTensorHeader rejects invalid magic bytes and truncated headers", () => {
+test("parseTensorHeader rejects invalid magic bytes, truncated headers, and zero dimensions", () => {
   assert.throws(() => parseTensorHeader(new Uint8Array(10)), /truncated|header/i);
   const badMagic = new Uint8Array(24);
   badMagic[0] = 0xde;
   assert.throws(() => parseTensorHeader(badMagic), /magic/i);
+
+  // Valid magic + totalChunks=1, but seqLen=0 or hiddenDim=0 must be rejected
+  const zeroDim = new Uint8Array(24);
+  const v = new DataView(zeroDim.buffer);
+  v.setUint32(0, PGSW_MAGIC, false);
+  v.setUint16(12, 0, false); // seqLen = 0
+  v.setUint16(14, 64, false);
+  v.setUint8(16, TensorDType.FP16);
+  v.setUint16(20, 1, false);
+  assert.throws(() => parseTensorHeader(zeroDim), /dimension|seqLen|invalid/i);
 });
 
 test("parseControlMessage validates well-formed messages and rejects malformed JSON", () => {

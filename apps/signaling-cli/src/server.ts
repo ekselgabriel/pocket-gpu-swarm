@@ -5,6 +5,9 @@ import path from "node:path";
 import { WebSocketServer, WebSocket } from "ws";
 
 const ROOM_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+const MAX_WS_PAYLOAD_BYTES = 64 * 1024; // 64 KB anti-DoS cap for SDP/ICE JSON
+const MAX_ROOMS = 256;
+const MAX_PEERS_PER_ROOM = 16;
 
 function generateRoomCode(): string {
   const bytes = crypto.randomBytes(4);
@@ -124,6 +127,10 @@ function serveModelRange(
       "Content-Range": `bytes ${start}-${end}/${total}`,
       "Content-Length": String(chunkSize),
     });
+    if (req.method === "HEAD") {
+      res.end();
+      return;
+    }
     fs.createReadStream(target, { start, end }).pipe(res);
     return;
   }
@@ -132,6 +139,10 @@ function serveModelRange(
     ...corsHeaders,
     "Content-Length": String(total),
   });
+  if (req.method === "HEAD") {
+    res.end();
+    return;
+  }
   fs.createReadStream(target).pipe(res);
 }
 
@@ -209,7 +220,10 @@ export async function startSignalingServer(
     );
   });
 
-  const wss = new WebSocketServer({ server });
+  const wss = new WebSocketServer({
+    server,
+    maxPayload: MAX_WS_PAYLOAD_BYTES,
+  });
 
   wss.on("connection", (ws) => {
     let joinedRoom: string | null = null;
@@ -226,9 +240,13 @@ export async function startSignalingServer(
 
       const type = String(msg.type ?? "");
       if (type === "CREATE_ROOM") {
-        const nodeId = String(msg.nodeId ?? "");
-        if (!nodeId) {
-          sendJson(ws, { type: "ERROR", message: "nodeId required." });
+        const nodeId = String(msg.nodeId ?? "").trim();
+        if (!nodeId || nodeId.length > 64) {
+          sendJson(ws, { type: "ERROR", message: "Valid nodeId (1-64 chars) required." });
+          return;
+        }
+        if (rooms.size >= MAX_ROOMS) {
+          sendJson(ws, { type: "ERROR", message: "Server room capacity reached." });
           return;
         }
         let code = generateRoomCode();
@@ -245,14 +263,28 @@ export async function startSignalingServer(
 
       if (type === "JOIN_ROOM") {
         const roomCode = String(msg.roomCode ?? "").toUpperCase().trim();
-        const nodeId = String(msg.nodeId ?? "");
+        const nodeId = String(msg.nodeId ?? "").trim();
         const room = rooms.get(roomCode);
         if (!room) {
           sendJson(ws, { type: "ERROR", message: `Room "${roomCode}" not found.` });
           return;
         }
-        if (!nodeId) {
-          sendJson(ws, { type: "ERROR", message: "nodeId required." });
+        if (!nodeId || nodeId.length > 64) {
+          sendJson(ws, { type: "ERROR", message: "Valid nodeId (1-64 chars) required." });
+          return;
+        }
+        if (room.peers.has(nodeId)) {
+          sendJson(ws, {
+            type: "ERROR",
+            message: `Node ID "${nodeId}" is already in use in room ${roomCode}.`,
+          });
+          return;
+        }
+        if (room.peers.size >= MAX_PEERS_PER_ROOM) {
+          sendJson(ws, {
+            type: "ERROR",
+            message: `Room ${roomCode} is full (max ${MAX_PEERS_PER_ROOM} peers).`,
+          });
           return;
         }
 

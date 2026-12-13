@@ -10,6 +10,8 @@ import {
   buildMinimalGgufBuffer,
   parseGgufHeader,
   computeLayerByteRanges,
+  WebGpuComputeBackend,
+  type GpuDeviceLike,
 } from "../src/index.js";
 
 test("WGSL shader catalog exports all 6 core compute kernels", () => {
@@ -176,4 +178,41 @@ test("ByteBpeTokenizer encodes and decodes UTF-8 text cleanly", () => {
   const ids = tok.encode("Hello GPU Swarm!");
   assert.ok(ids.length > 0);
   assert.equal(tok.decode(ids), "Hello GPU Swarm!");
+});
+
+test("WebGpuComputeBackend destroys 100% of temporary GPUBuffers after compute dispatch (zero VRAM leak)", async () => {
+  const mockDevice: GpuDeviceLike = {
+    createShaderModule: () => ({}),
+    createComputePipeline: () => ({ getBindGroupLayout: () => ({}) }),
+    createBuffer: ({ size }) => ({
+      destroy() {},
+      async mapAsync() {},
+      getMappedRange: () => new ArrayBuffer(size),
+      unmap() {},
+    }),
+    createBindGroup: () => ({}),
+    createCommandEncoder: () => ({
+      beginComputePass: () => ({
+        setPipeline() {},
+        setBindGroup() {},
+        dispatchWorkgroups() {},
+        end() {},
+      }),
+      copyBufferToBuffer() {},
+      finish: () => ({}),
+    }),
+    queue: {
+      writeBuffer() {},
+      submit() {},
+    },
+  };
+
+  const backend = new WebGpuComputeBackend(mockDevice);
+  const out = await backend.dispatchSwiGlu(new Float32Array([1, 2, 3, 4]), new Float32Array([1, 1, 1, 1]));
+  assert.equal(out.length, 4);
+
+  const stats = backend.getBufferLifecycleStats();
+  assert.equal(stats.created, 5);
+  assert.equal(stats.destroyed, 5);
+  assert.equal(stats.leaked, 0);
 });

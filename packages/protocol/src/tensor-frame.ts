@@ -264,12 +264,20 @@ export function parseTensorHeader(frame: Uint8Array): TensorFrameHeader {
     throw new Error(`Invalid chunkIndex ${chunkIndex} >= totalChunks ${totalChunks}`);
   }
 
+  const seqLen = view.getUint16(12, false);
+  const hiddenDim = view.getUint16(14, false);
+  if (seqLen === 0 || hiddenDim === 0) {
+    throw new Error(
+      `Invalid tensor dimensions: seqLen (${seqLen}) and hiddenDim (${hiddenDim}) must be > 0.`,
+    );
+  }
+
   return {
     magic,
     requestId: view.getUint32(4, false),
     sequenceStep: view.getUint32(8, false),
-    seqLen: view.getUint16(12, false),
-    hiddenDim: view.getUint16(14, false),
+    seqLen,
+    hiddenDim,
     dtype,
     flags: view.getUint8(17),
     chunkIndex,

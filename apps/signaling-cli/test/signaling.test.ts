@@ -87,3 +87,51 @@ test("Signaling server manages room creation, worker join, SDP relay, and HTTP R
     fs.rmSync(modelsDir, { recursive: true, force: true });
   }
 });
+
+test("Security audit: HEAD /models returns headers without body and JOIN_ROOM blocks duplicate nodeId hijack", async () => {
+  const modelsDir = fs.mkdtempSync(path.join(os.tmpdir(), "pgsw-sec-"));
+  fs.writeFileSync(path.join(modelsDir, "shard.gguf"), Buffer.alloc(512, 7));
+
+  const server = await startSignalingServer({
+    port: 0,
+    host: "127.0.0.1",
+    modelsDir,
+  });
+
+  try {
+    // 1. HEAD must return 200 + Accept-Ranges + Content-Length with empty body
+    const headRes = await fetch(`${server.httpUrl}/models/shard.gguf`, {
+      method: "HEAD",
+    });
+    assert.equal(headRes.status, 200);
+    assert.equal(headRes.headers.get("accept-ranges"), "bytes");
+    assert.equal(headRes.headers.get("content-length"), "512");
+    const headBody = await headRes.arrayBuffer();
+    assert.equal(headBody.byteLength, 0);
+
+    // 2. Duplicate nodeId hijack must be rejected with ERROR
+    const master = new WebSocket(server.wsUrl);
+    await new Promise<void>((r) => master.once("open", () => r()));
+    const nextJson = (ws: WebSocket): Promise<Record<string, unknown>> =>
+      new Promise((resolve) => {
+        ws.once("message", (d) => resolve(JSON.parse(d.toString())));
+      });
+
+    master.send(JSON.stringify({ type: "CREATE_ROOM", nodeId: "master-0" }));
+    const created = await nextJson(master);
+    const roomCode = String(created.roomCode);
+
+    const attacker = new WebSocket(server.wsUrl);
+    await new Promise<void>((r) => attacker.once("open", () => r()));
+    attacker.send(JSON.stringify({ type: "JOIN_ROOM", roomCode, nodeId: "master-0" }));
+    const rejected = await nextJson(attacker);
+    assert.equal(rejected.type, "ERROR");
+    assert.match(String(rejected.message), /already|taken|duplicate/i);
+
+    master.close();
+    attacker.close();
+  } finally {
+    await server.close();
+    fs.rmSync(modelsDir, { recursive: true, force: true });
+  }
+});
